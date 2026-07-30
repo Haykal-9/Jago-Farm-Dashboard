@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitoring Hidroponik</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f1419;
+      color: #e6e6e6;
+      padding: 24px;
+    }
+    h1 { font-size: 1.5rem; margin-bottom: 4px; }
+    .subtitle { color: #7a8290; font-size: 0.85rem; margin-bottom: 24px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: #1a2029; border: 1px solid #2a3340; border-radius: 12px; padding: 20px; }
+    .card .label { color: #7a8290; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .card .value { font-size: 2.2rem; font-weight: 600; margin-top: 8px; }
+    .card .unit { font-size: 1rem; color: #7a8290; font-weight: 400; }
+    .chart-box { background: #1a2029; border: 1px solid #2a3340; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+    .ph .value { color: #5eb3f6; }
+    .tds .value { color: #6ee7a8; }
+    .temp .value { color: #f6a35e; }
+    .updated { color: #7a8290; font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <h1>Monitoring Hidroponik</h1>
+  <p class="subtitle">Reservoir 1 &middot; update tiap 5 detik</p>
+
+  <div class="cards">
+    <div class="card ph">
+      <div class="label">pH</div>
+      <div class="value" id="val-ph">--</div>
+    </div>
+    <div class="card tds">
+      <div class="label">TDS</div>
+      <div class="value" id="val-tds">-- <span class="unit">ppm</span></div>
+    </div>
+    <div class="card temp">
+      <div class="label">Suhu Air</div>
+      <div class="value" id="val-temp">-- <span class="unit">&deg;C</span></div>
+    </div>
+  </div>
+
+  <div class="chart-box">
+    <canvas id="chart"></canvas>
+  </div>
+  <p class="updated" id="updated">Belum ada data</p>
+
+  <script>
+    const ctx = document.getElementById('chart');
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          { label: 'pH', data: [], borderColor: '#5eb3f6', yAxisID: 'yPh', tension: 0.3 },
+          { label: 'TDS (ppm)', data: [], borderColor: '#6ee7a8', yAxisID: 'yTds', tension: 0.3 },
+          { label: 'Suhu (°C)', data: [], borderColor: '#f6a35e', yAxisID: 'yTemp', tension: 0.3 }
+        ]
+      },
+      options: {
+        responsive: true,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { labels: { color: '#e6e6e6' } } },
+        scales: {
+          x: { ticks: { color: '#7a8290' }, grid: { color: '#2a3340' } },
+          yPh:  { position: 'left',  min: 0, max: 14, ticks: { color: '#5eb3f6' }, grid: { color: '#2a3340' } },
+          yTds: { position: 'right', ticks: { color: '#6ee7a8' }, grid: { drawOnChartArea: false } },
+          yTemp:{ position: 'right', display: false }
+        }
+      }
+    });
+
+    async function refresh() {
+      try {
+        const res = await fetch('/api/readings?limit=30');
+        const rows = await res.json();
+        rows.reverse();  // urutkan lama -> baru buat grafik
+
+        chart.data.labels = rows.map(r => (r.received_at || '').split(' ')[1] || '');
+        chart.data.datasets[0].data = rows.map(r => r.ph);
+        chart.data.datasets[1].data = rows.map(r => r.tds);
+        chart.data.datasets[2].data = rows.map(r => r.water_temp);
+        chart.update();
+
+        if (rows.length) {
+          const last = rows[rows.length - 1];
+          document.getElementById('val-ph').textContent = last.ph != null ? last.ph.toFixed(2) : '--';
+          document.getElementById('val-tds').innerHTML = (last.tds != null ? last.tds.toFixed(0) : '--') + ' <span class="unit">ppm</span>';
+          document.getElementById('val-temp').innerHTML = (last.water_temp != null ? last.water_temp.toFixed(1) : '--') + ' <span class="unit">°C</span>';
+          document.getElementById('updated').textContent = 'Update terakhir: ' + (last.received_at || '');
+        }
+      } catch (e) {
+        console.error('fetch error', e);
+      }
+    }
+
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>
